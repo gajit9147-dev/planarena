@@ -6,6 +6,8 @@ difference apart from the "mode" flag on the response.
 """
 from __future__ import annotations
 
+from datetime import timedelta
+
 from validation import EventInput
 
 # Budget split presets per event family. Percentages must total 100.
@@ -138,10 +140,11 @@ def _schedule_rows(family: str, guests: int) -> list[dict]:
     helpers = max(2, guests // 50)
     rows = []
     for time, activity in _SCHEDULES[family]:
+        lowered = activity.lower()
         note = ""
-        if "setup" in activity.lower():
+        if "setup" in lowered:
             note = f"Keep about {helpers} helpers assigned here."
-        elif "dinner" in activity.lower() or "lunch" in activity.lower():
+        elif "dinner" in lowered or "lunch" in lowered:
             note = f"Plan serving for {guests} guests in waves."
         rows.append({"time": time, "activity": activity, "owner": "Event lead", "notes": note})
     return rows
@@ -151,7 +154,7 @@ def _checklist_rows(event: EventInput) -> list[dict]:
     """Anchor checklist deadlines to the event date."""
     rows = []
     for item, days_before, priority in _CHECKLIST:
-        due = event.event_date.fromordinal(event.event_date.toordinal() - days_before)
+        due = event.event_date - timedelta(days=days_before)
         rows.append(
             {"item": item, "due_date": due.isoformat(), "priority": priority, "done": False}
         )
@@ -191,13 +194,7 @@ def build_fallback_plan(event: EventInput) -> dict:
         }
     ]
     return {
-        "event": {
-            "event_type": event.event_type,
-            "event_date": event.event_date.isoformat(),
-            "budget_inr": event.budget_inr,
-            "guests": event.guests,
-            "language": event.language,
-        },
+        "event": event.to_dict(),
         "rounds": rounds,
         "plan": plan,
     }

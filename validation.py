@@ -42,6 +42,16 @@ class EventInput:
     guests: int
     language: str  # "en" or "hi"
 
+    def to_dict(self) -> dict:
+        """Serialize the normalized event for JSON responses."""
+        return {
+            "event_type": self.event_type,
+            "event_date": self.event_date.isoformat(),
+            "budget_inr": self.budget_inr,
+            "guests": self.guests,
+            "language": self.language,
+        }
+
 
 def _clean_event_type(raw: object) -> str:
     if not isinstance(raw, str):
@@ -73,6 +83,8 @@ def _parse_date(raw: object) -> date:
 
 
 def _parse_int(raw: object, field: str, minimum: int, maximum: int, label: str) -> int:
+    if isinstance(raw, bool):
+        raise ValidationError(field, f"{label} must be a number.")
     try:
         value = int(str(raw).replace(",", "").strip())
     except (TypeError, ValueError):
@@ -85,11 +97,14 @@ def _parse_int(raw: object, field: str, minimum: int, maximum: int, label: str) 
 
 
 def _parse_language(raw: object) -> str:
-    return "hi" if str(raw).strip().lower() in {"hi", "hindi"} else "en"
+    cleaned = raw.strip().lower() if isinstance(raw, str) else ""
+    return "hi" if cleaned in {"hi", "hindi"} else "en"
 
 
-def parse_event_input(payload: dict) -> EventInput:
+def parse_event_input(payload: object) -> EventInput:
     """Validate the raw JSON body and return a normalized EventInput."""
+    if not isinstance(payload, dict):
+        raise ValidationError("event_type", "Request body must be a JSON object.")
     return EventInput(
         event_type=_clean_event_type(payload.get("event_type")),
         event_date=_parse_date(payload.get("event_date")),

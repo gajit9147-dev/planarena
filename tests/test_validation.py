@@ -79,3 +79,14 @@ def test_non_numeric_guests_rejected():
 def test_oversized_event_type_rejected():
     with pytest.raises(ValidationError):
         parse_event_input(valid_payload(event_type="x" * 61))
+
+
+def test_non_dict_payload_rejected():
+    with pytest.raises(ValidationError):
+        parse_event_input(["not", "a", "dict"])
+
+
+def test_boolean_budget_rejected():
+    with pytest.raises(ValidationError) as exc:
+        parse_event_input(valid_payload(budget=True))
+    assert exc.value.field == "budget"

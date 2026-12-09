@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+  <a class="skip-link" href="#main-content" data-i18n="skipToMain">Skip to main content</a>
   <header class="site-header">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">&#9873;</span>
@@ -20,7 +21,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <!-- Landing / input -->
     <section class="hero" id="hero">
       <h1 data-i18n="headline">Three AI agents argue until your event plan survives.</h1>
@@ -97,16 +98,16 @@
       <p class="plan-summary" id="plan-summary"></p>
 
       <div class="tabs" role="tablist" aria-label="Plan sections">
-        <button type="button" class="tab active" role="tab" aria-selected="true" aria-controls="panel-schedule" id="tab-schedule" data-i18n="tabSchedule">Schedule</button>
-        <button type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-budget" id="tab-budget" data-i18n="tabBudget">Budget</button>
-        <button type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-checklist" id="tab-checklist" data-i18n="tabChecklist">Checklist</button>
+        <button type="button" class="tab active" role="tab" aria-selected="true" aria-controls="panel-schedule" id="tab-schedule" tabindex="0" data-i18n="tabSchedule">Schedule</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-budget" id="tab-budget" tabindex="-1" data-i18n="tabBudget">Budget</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-checklist" id="tab-checklist" tabindex="-1" data-i18n="tabChecklist">Checklist</button>
       </div>
 
-      <div class="panel" role="tabpanel" id="panel-schedule" aria-labelledby="tab-schedule">
+      <div class="panel" role="tabpanel" id="panel-schedule" aria-labelledby="tab-schedule" tabindex="0">
         <ol class="timeline" id="schedule-list"></ol>
       </div>
 
-      <div class="panel" role="tabpanel" id="panel-budget" aria-labelledby="tab-budget" hidden>
+      <div class="panel" role="tabpanel" id="panel-budget" aria-labelledby="tab-budget" tabindex="0" hidden>
         <div class="budget-wrap">
           <div class="donut" id="budget-donut" role="img" aria-label="Budget split chart"></div>
           <table class="budget-table">
@@ -126,7 +127,7 @@
         </div>
       </div>
 
-      <div class="panel" role="tabpanel" id="panel-checklist" aria-labelledby="tab-checklist" hidden>
+      <div class="panel" role="tabpanel" id="panel-checklist" aria-labelledby="tab-checklist" tabindex="0" hidden>
         <ul class="checklist" id="checklist"></ul>
       </div>
 

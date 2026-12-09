@@ -7,13 +7,14 @@ final event plan.
 """
 from __future__ import annotations
 
+from functools import lru_cache
 import logging
 import os
 
 from flask import Flask, jsonify, render_template, request
 
 from agents import run_agent_loop
-from gemini_client import GeminiClient, GeminiError
+from gemini_client import DEFAULT_MODEL, GeminiClient, GeminiError
 from planner import build_fallback_plan
 from validation import EventInput, ValidationError, parse_event_input
 
@@ -25,7 +26,11 @@ app = Flask(__name__)
 # Keep Hindi (Devanagari) text readable in JSON responses.
 app.json.ensure_ascii = False
 
-DEFAULT_MODEL = "gemini-3-flash-preview"
+
+@lru_cache(maxsize=2)
+def _cached_client(api_key: str, model: str) -> GeminiClient:
+    """Reuse one GeminiClient (and its HTTP connection pool) per key/model."""
+    return GeminiClient(api_key=api_key, model=model)
 
 
 def make_gemini_client() -> GeminiClient | None:
@@ -35,7 +40,7 @@ def make_gemini_client() -> GeminiClient | None:
         logger.warning("GEMINI_API_KEY not set; serving the offline planner")
         return None
     model = os.environ.get("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
-    return GeminiClient(api_key=api_key, model=model)
+    return _cached_client(api_key, model)
 
 
 @app.get("/")

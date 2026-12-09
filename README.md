@@ -15,6 +15,10 @@ whole debate is replayed live in the UI, round by round.
 
 Built for **PromptWars x Syntax Squad** (9 Dec 2026).
 
+## Chosen Vertical
+
+**Event Management AI (Indian Events)** — tailored for Indian weddings (Shaadi), college cultural fests, birthday parties, and corporate mixers with INR budgeting, realistic day-of timelines, and bilingual (English / Hindi) support.
+
 ## Live demo
 
 **https://planarena.onrender.com**
@@ -25,8 +29,9 @@ while the service wakes up.)
 ## Tech stack
 
 - **Backend:** Python 3.11, Flask, Gunicorn
-- **AI:** Google Gemini (`gemini-3.1-flash-lite`) through the REST API,
-  JSON-mode responses, one system prompt per agent
+- **AI:** Google Gemini (`gemini-3-flash-preview`) through the REST API,
+  JSON-mode responses, one system prompt per agent, with `requests.Session`
+  connection pooling and `@lru_cache` prompt caching
 - **Frontend:** hand-written HTML/CSS/JS (no build step), dark arena
   theme, English/Hindi UI toggle
 - **Resilience:** if Gemini is unreachable or out of quota, a
@@ -34,7 +39,7 @@ while the service wakes up.)
   the app can never break during a demo
 - **Hosting:** Render free tier
 
-## The agent loop
+## Approach & Logic (The Agent Loop)
 
 ```
 event brief
@@ -55,6 +60,13 @@ Devil's Advocate -> APPROVE or REVISE with concrete issues
 
 If the model fails mid-debate (quota, network), the last completed
 round's plan is returned instead of an error.
+
+## How the Solution Works
+
+1. **Input & Validation:** The user enters event type, date, budget (INR), guest count, and language (EN/HI). `validation.py` sanitizes and range-checks every field server-side before any AI call runs.
+2. **Multi-Agent Debate:** `agents.py` runs up to 2 rounds of `Mastermind -> Workhorse -> Devil's Advocate` via `GeminiClient`, keeping every round's output.
+3. **Graceful Offline Fallback:** If `GEMINI_API_KEY` is unset or Gemini fails, `planner.py` generates a deterministic plan using the exact same response schema.
+4. **Interactive UI:** `static/app.js` replays the debate round-by-round and renders the surviving schedule, budget donut chart, and persistent `localStorage` checklist, with copy and `.md` export.
 
 ## Key prompts
 
@@ -88,7 +100,7 @@ gunicorn app:app --timeout 240 -w 1
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q    # 25 tests: validation, offline planner, agent loop, API
+pytest -q    # 34 tests: validation, offline planner, agent loop, Gemini client, API
 ```
 
 ## Quality notes
@@ -100,16 +112,15 @@ pytest -q    # 25 tests: validation, offline planner, agent loop, API
 - **Security:** the API key lives only in the `GEMINI_API_KEY`
   environment variable; it is never logged, never committed, never
   sent to the browser. No secrets in this repo.
-- **Accessibility:** labelled inputs, `aria-live` debate feed, real tab
-  semantics, keyboard-safe focus rings, `prefers-reduced-motion`
-  support, print-friendly plan view.
+- **Accessibility:** skip-to-content link, labelled inputs with `aria-describedby` error linking, `aria-live` debate feed, WAI-ARIA `tablist` with arrow-key navigation, keyboard-safe focus rings, `prefers-reduced-motion` support, print-friendly plan view.
 - **Error handling:** Gemini timeouts and 429s retry with backoff;
   mid-debate failure degrades to the last good round; total failure
   degrades to the offline planner; the UI shows a clear banner in
   offline mode.
 
-## Known limits
+## Assumptions Made & Known Limits
 
+- **Assumptions:** Budgets are in Indian Rupees (`₹1,000` to `₹10,00,00,000`), guest counts range from `5` to `100,000`, and event dates fall within the next 2 years. Checklist progress is stored client-side in `localStorage` (no user accounts or database required).
 - Render's free tier sleeps after ~15 minutes idle; the first load
   after a nap takes up to a minute.
 - A full two-round debate takes about 60-90 seconds because six model

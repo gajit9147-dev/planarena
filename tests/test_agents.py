@@ -2,6 +2,7 @@
 from datetime import date, timedelta
 
 from agents import MAX_ROUNDS, run_agent_loop
+from gemini_client import GeminiError
 from validation import parse_event_input
 
 
@@ -68,3 +69,18 @@ def test_event_echoed_in_result():
     result = run_agent_loop(make_event(), FakeClient([]))
     assert result["event"]["event_type"] == "College Fest"
     assert result["event"]["budget_inr"] == 80000
+
+
+def test_round2_failure_keeps_round1_plan():
+    class FailingRound2Client(FakeClient):
+        def generate_json(self, system_prompt, user_prompt):
+            if "DEVIL" in system_prompt and len(self.calls) >= 5:
+                raise GeminiError("rate limited")
+            result = super().generate_json(system_prompt, user_prompt)
+            if "WORKHORSE" in system_prompt:
+                result["summary"] = f"Plan #{len(self.calls)}"
+            return result
+
+    result = run_agent_loop(make_event(), FailingRound2Client(["REVISE"]))
+    assert len(result["rounds"]) == 1
+    assert result["plan"]["summary"] == result["rounds"][0]["workhorse_summary"]

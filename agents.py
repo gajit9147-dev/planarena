@@ -9,6 +9,7 @@ the debate.
 """
 from __future__ import annotations
 
+from functools import lru_cache
 import json
 import logging
 from pathlib import Path
@@ -22,8 +23,9 @@ MAX_ROUNDS = 2
 _PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 
 
+@lru_cache(maxsize=8)
 def load_prompt(name: str) -> str:
-    """Read an agent's system prompt from the prompts/ directory."""
+    """Read and cache an agent's system prompt from the prompts/ directory."""
     return (_PROMPTS_DIR / name).read_text(encoding="utf-8")
 
 
@@ -45,48 +47,64 @@ def _parse_review_verdict(review: dict) -> str:
     return "REVISE" if verdict == "REVISE" else "APPROVE"
 
 
+def _run_single_round(
+    client: GeminiClient,
+    brief: str,
+    prompts: tuple[str, str, str],
+    critique_json: str,
+) -> tuple[dict, dict, dict]:
+    """Execute one Mastermind -> Workhorse -> Devil's Advocate pass."""
+    mastermind_prompt, workhorse_prompt, advocate_prompt = prompts
+    mastermind_input = brief
+    if critique_json:
+        mastermind_input += (
+            "\nThe Devil's Advocate sent the last plan back. "
+            f"Fix every one of these issues:\n{critique_json}"
+        )
+    breakdown = client.generate_json(mastermind_prompt, mastermind_input)
+
+    workhorse_input = (
+        brief
+        + "\nTask breakdown from the Mastermind:\n"
+        + json.dumps(breakdown, ensure_ascii=False)
+    )
+    plan = client.generate_json(workhorse_prompt, workhorse_input)
+
+    advocate_input = (
+        brief
+        + "\nPlan to audit:\n"
+        + json.dumps(plan, ensure_ascii=False)
+    )
+    review = client.generate_json(advocate_prompt, advocate_input)
+    return breakdown, plan, review
+
+
 def run_agent_loop(event: EventInput, client: GeminiClient) -> dict:
     """Run the debate and return the transcript plus the final plan."""
-    mastermind_prompt = load_prompt("mastermind.md")
-    workhorse_prompt = load_prompt("workhorse.md")
-    advocate_prompt = load_prompt("devils_advocate.md")
-
+    prompts = (
+        load_prompt("mastermind.md"),
+        load_prompt("workhorse.md"),
+        load_prompt("devils_advocate.md"),
+    )
     brief = _event_brief(event)
     rounds: list[dict] = []
     critique_json = ""
-    plan: dict = {}
+    last_completed_plan: dict = {}
 
     for round_no in range(1, MAX_ROUNDS + 1):
-        mastermind_input = brief
-        if critique_json:
-            mastermind_input += (
-                "\nThe Devil's Advocate sent the last plan back. "
-                f"Fix every one of these issues:\n{critique_json}"
-            )
         try:
-            breakdown = client.generate_json(mastermind_prompt, mastermind_input)
-
-            workhorse_input = (
-                brief
-                + "\nTask breakdown from the Mastermind:\n"
-                + json.dumps(breakdown, ensure_ascii=False)
+            breakdown, plan, review = _run_single_round(
+                client, brief, prompts, critique_json
             )
-            plan = client.generate_json(workhorse_prompt, workhorse_input)
-
-            advocate_input = (
-                brief
-                + "\nPlan to audit:\n"
-                + json.dumps(plan, ensure_ascii=False)
-            )
-            review = client.generate_json(advocate_prompt, advocate_input)
         except GeminiError:
             # Quota or network trouble mid-debate: if an earlier round
-            # already produced a plan, keep it instead of failing hard.
-            if plan:
+            # already completed, keep its plan instead of failing hard.
+            if last_completed_plan:
                 logger.warning("degrading to the round-%s plan", len(rounds))
                 break
             raise
         verdict = _parse_review_verdict(review)
+        last_completed_plan = plan
 
         rounds.append(
             {
@@ -101,16 +119,14 @@ def run_agent_loop(event: EventInput, client: GeminiClient) -> dict:
 
         if verdict != "REVISE":
             break
-        critique_json = json.dumps(review.get("issues", []), ensure_ascii=False)
+        critique_payload = {
+            "issues": review.get("issues", []),
+            "fixes": review.get("fixes", []),
+        }
+        critique_json = json.dumps(critique_payload, ensure_ascii=False)
 
     return {
-        "event": {
-            "event_type": event.event_type,
-            "event_date": event.event_date.isoformat(),
-            "budget_inr": event.budget_inr,
-            "guests": event.guests,
-            "language": event.language,
-        },
+        "event": event.to_dict(),
         "rounds": rounds,
-        "plan": plan,
+        "plan": last_completed_plan,
     }

@@ -54,3 +54,10 @@ def test_unknown_event_uses_default_family():
 def test_rounds_present_for_debate_view():
     result = build_fallback_plan(make_event())
     assert result["rounds"][0]["verdict"] == "APPROVE"
+
+
+def test_all_budget_presets_sum_to_100_percent():
+    from planner import _BUDGET_SPLITS
+
+    for family, splits in _BUDGET_SPLITS.items():
+        assert sum(pct for _, pct in splits) == 100, family

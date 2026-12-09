@@ -4,6 +4,7 @@
 /* ---------- i18n ---------- */
 const I18N = {
   en: {
+    skipToMain: "Skip to main content",
     tagline: "Event Manager AI",
     headline: "Three AI agents argue until your event plan survives.",
     subhead: "Mastermind assigns, Workhorse builds, Devil's Advocate attacks the plan and sends it back. You get the schedule, budget split and checklist that made it out alive.",
@@ -43,6 +44,7 @@ const I18N = {
     errGeneric: "Something went wrong. Please try again.",
   },
   hi: {
+    skipToMain: "मुख्य सामग्री पर जाएँ",
     tagline: "इवेंट मैनेजर AI",
     headline: "तीन AI एजेंट तब तक बहस करते हैं जब तक आपका इवेंट प्लान पक्का न हो जाए।",
     subhead: "Mastermind काम बाँटता है, Workhorse प्लान बनाता है, Devil's Advocate गलतियाँ ढूँढकर प्लान वापस भेजता है। आपको मिलता है शेड्यूल, बजट और चेकलिस्ट।",
@@ -86,6 +88,8 @@ const I18N = {
 let lang = "en";
 let lastResult = null;
 
+const $ = (id) => document.getElementById(id);
+
 function t(key) {
   return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
 }
@@ -99,10 +103,12 @@ function applyLanguage(nextLang) {
   document.querySelectorAll("[data-i18n-ph]").forEach((el) => {
     el.placeholder = t(el.dataset.i18nPh);
   });
-  document.getElementById("lang-en").classList.toggle("active", lang === "en");
-  document.getElementById("lang-hi").classList.toggle("active", lang === "hi");
-  document.getElementById("lang-en").setAttribute("aria-pressed", String(lang === "en"));
-  document.getElementById("lang-hi").setAttribute("aria-pressed", String(lang === "hi"));
+  ["en", "hi"].forEach((code) => {
+    const btn = $("lang-" + code);
+    const active = lang === code;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
   if (lastResult) {
     renderPlan(lastResult);
   }
@@ -113,12 +119,6 @@ const DONUT_COLORS = ["#8b5cf6", "#14b8a6", "#f59e0b", "#38bdf8", "#f472b6", "#a
 
 function formatINR(amount) {
   return "₹" + Number(amount || 0).toLocaleString("en-IN");
-}
-
-function escapeText(value) {
-  const span = document.createElement("span");
-  span.textContent = value == null ? "" : String(value);
-  return span.innerHTML;
 }
 
 function reducedMotion() {
@@ -134,6 +134,7 @@ function showFieldError(field, message) {
   }
   if (input) {
     input.setAttribute("aria-invalid", "true");
+    if (err) input.setAttribute("aria-describedby", err.id);
     input.focus();
   }
 }
@@ -143,7 +144,10 @@ function clearFieldErrors() {
     el.hidden = true;
     el.textContent = "";
   });
-  document.querySelectorAll("[aria-invalid]").forEach((el) => el.removeAttribute("aria-invalid"));
+  document.querySelectorAll("[aria-invalid]").forEach((el) => {
+    el.removeAttribute("aria-invalid");
+    el.removeAttribute("aria-describedby");
+  });
 }
 
 /* ---------- debate replay ---------- */
@@ -180,26 +184,31 @@ function addMessage(feed, agent, roundNo, buildBody) {
 function mastermindBody(body, data) {
   const streams = (data && data.workstreams) || [];
   const watch = (data && data.watchpoints) || [];
+  const frag = document.createDocumentFragment();
   if (streams.length) {
     const ul = document.createElement("ul");
     streams.slice(0, 6).forEach((ws) => {
       const li = document.createElement("li");
-      li.innerHTML = "<strong>" + escapeText(ws.role) + ":</strong> " + escapeText(ws.task);
+      const strong = document.createElement("strong");
+      strong.textContent = (ws.role || "") + ":";
+      li.appendChild(strong);
+      li.appendChild(document.createTextNode(" " + (ws.task || "")));
       ul.appendChild(li);
     });
-    body.appendChild(ul);
+    frag.appendChild(ul);
   }
   if (watch.length) {
     const p = document.createElement("p");
     p.textContent = "⚠ " + watch.slice(0, 3).join(" · ");
-    body.appendChild(p);
+    frag.appendChild(p);
   }
   if (!streams.length && !watch.length) {
     const p = document.createElement("p");
     const tasks = (data && data.tasks) || [];
-    p.textContent = tasks.length ? tasks.slice(0, 5).join(" · ") : escapeText(JSON.stringify(data).slice(0, 220));
-    body.appendChild(p);
+    p.textContent = tasks.length ? tasks.slice(0, 5).join(" · ") : JSON.stringify(data).slice(0, 220);
+    frag.appendChild(p);
   }
+  body.appendChild(frag);
 }
 
 function workhorseBody(body, summary) {
@@ -209,13 +218,14 @@ function workhorseBody(body, summary) {
 }
 
 function advocateBody(body, review, verdict) {
+  const frag = document.createDocumentFragment();
   const comment = document.createElement("p");
   comment.textContent = (review && review.comment) || "";
   const badge = document.createElement("span");
   badge.className = "verdict " + (verdict === "REVISE" ? "revise" : "approve");
   badge.textContent = verdict === "REVISE" ? "REVISE" : "APPROVE";
   comment.appendChild(badge);
-  body.appendChild(comment);
+  frag.appendChild(comment);
   const issues = (review && review.issues) || [];
   if (issues.length) {
     const ul = document.createElement("ul");
@@ -224,23 +234,24 @@ function advocateBody(body, review, verdict) {
       li.textContent = issue;
       ul.appendChild(li);
     });
-    body.appendChild(ul);
+    frag.appendChild(ul);
   }
+  body.appendChild(frag);
 }
 
 async function replayDebate(result) {
   const feed = document.getElementById("debate-feed");
-  feed.innerHTML = "";
+  feed.replaceChildren();
   const pause = reducedMotion() ? 0 : 850;
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   for (const round of result.rounds || []) {
     addMessage(feed, "mastermind", round.round, (body) => mastermindBody(body, round.mastermind));
-    await wait(pause);
+    if (pause > 0) await wait(pause);
     addMessage(feed, "workhorse", round.round, (body) => workhorseBody(body, round.workhorse_summary));
-    await wait(pause);
+    if (pause > 0) await wait(pause);
     addMessage(feed, "advocate", round.round, (body) => advocateBody(body, round.advocate, round.verdict));
-    if (round.verdict === "REVISE" && !reducedMotion()) {
+    if (round.verdict === "REVISE" && pause > 0) {
       await wait(pause);
       const note = document.createElement("p");
       note.className = "typing";
@@ -255,7 +266,7 @@ async function replayDebate(result) {
 /* ---------- plan rendering ---------- */
 function renderSchedule(plan) {
   const list = document.getElementById("schedule-list");
-  list.innerHTML = "";
+  const frag = document.createDocumentFragment();
   (plan.schedule || []).forEach((row) => {
     const li = document.createElement("li");
     const time = document.createElement("time");
@@ -271,25 +282,33 @@ function renderSchedule(plan) {
     if (meta.textContent) div.appendChild(meta);
     li.appendChild(time);
     li.appendChild(div);
-    list.appendChild(li);
+    frag.appendChild(li);
   });
+  list.replaceChildren(frag);
 }
 
 function renderBudget(plan, eventInfo) {
   const body = document.getElementById("budget-body");
   const donut = document.getElementById("budget-donut");
-  body.innerHTML = "";
+  const frag = document.createDocumentFragment();
   const rows = plan.budget || [];
   let total = 0;
   let angle = 0;
   const stops = [];
+  const summaryParts = [];
 
   rows.forEach((row, index) => {
     const color = DONUT_COLORS[index % DONUT_COLORS.length];
     total += Number(row.amount_inr || 0);
     const tr = document.createElement("tr");
     const tdCat = document.createElement("td");
-    tdCat.innerHTML = '<span class="swatch" style="background:' + color + '"></span>' + escapeText(row.category);
+    const swatch = document.createElement("span");
+    swatch.className = "swatch";
+    swatch.style.background = color;
+    swatch.setAttribute("aria-hidden", "true");
+    tdCat.appendChild(swatch);
+    tdCat.appendChild(document.createTextNode(row.category || ""));
+
     const tdAmt = document.createElement("td");
     tdAmt.textContent = formatINR(row.amount_inr) + " (" + (row.percent != null ? row.percent + "%" : "") + ")";
     const tdWhy = document.createElement("td");
@@ -297,16 +316,22 @@ function renderBudget(plan, eventInfo) {
     tr.appendChild(tdCat);
     tr.appendChild(tdAmt);
     tr.appendChild(tdWhy);
-    body.appendChild(tr);
+    frag.appendChild(tr);
 
     const pct = Number(row.percent || 0);
     stops.push(color + " " + angle + "% " + (angle + pct) + "%");
     angle += pct;
+    if (row.category) summaryParts.push(row.category + " " + pct + "%");
   });
 
+  body.replaceChildren(frag);
   donut.style.background = stops.length
     ? "conic-gradient(" + stops.join(", ") + ")"
     : "var(--bg-raised)";
+  donut.setAttribute(
+    "aria-label",
+    summaryParts.length ? "Budget split: " + summaryParts.join(", ") : "Budget split chart"
+  );
   document.getElementById("budget-total").textContent = formatINR(total || (eventInfo && eventInfo.budget_inr));
 }
 
@@ -316,7 +341,7 @@ function checklistStorageKey(eventInfo) {
 
 function renderChecklist(plan, eventInfo) {
   const ul = document.getElementById("checklist");
-  ul.innerHTML = "";
+  const frag = document.createDocumentFragment();
   let saved = {};
   try {
     saved = JSON.parse(localStorage.getItem(checklistStorageKey(eventInfo)) || "{}");
@@ -353,8 +378,9 @@ function renderChecklist(plan, eventInfo) {
     li.appendChild(box);
     li.appendChild(label);
     li.appendChild(prio);
-    ul.appendChild(li);
+    frag.appendChild(li);
   });
+  ul.replaceChildren(frag);
 }
 
 function renderPlan(result) {
@@ -401,9 +427,11 @@ async function submitEvent(event) {
   event.preventDefault();
   clearFieldErrors();
 
+  const form = document.getElementById("event-form");
   const submitBtn = document.getElementById("submit-btn");
   submitBtn.disabled = true;
   submitBtn.textContent = t("thinking");
+  form.setAttribute("aria-busy", "true");
 
   const payload = {
     event_type: document.getElementById("event-type").value,
@@ -413,11 +441,15 @@ async function submitEvent(event) {
     language: lang,
   };
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 90000);
+
   try {
     const response = await fetch("/api/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
+      signal: controller.signal,
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -440,6 +472,8 @@ async function submitEvent(event) {
   } catch (err) {
     showFieldError("event_type", t("errNetwork"));
   } finally {
+    clearTimeout(timeoutId);
+    form.removeAttribute("aria-busy");
     submitBtn.disabled = false;
     submitBtn.textContent = t("submit");
   }
@@ -460,16 +494,32 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Tabs
-  document.querySelectorAll(".tab").forEach((tab) => {
-    tab.addEventListener("click", () => {
-      document.querySelectorAll(".tab").forEach((other) => {
-        other.classList.toggle("active", other === tab);
-        other.setAttribute("aria-selected", String(other === tab));
-      });
-      ["schedule", "budget", "checklist"].forEach((name) => {
-        document.getElementById("panel-" + name).hidden = tab.id !== "tab-" + name;
-      });
+  // Tabs (click + WAI-ARIA arrow-key navigation)
+  const tabs = Array.from(document.querySelectorAll(".tab"));
+  function activateTab(tab) {
+    tabs.forEach((other) => {
+      const active = other === tab;
+      other.classList.toggle("active", active);
+      other.setAttribute("aria-selected", String(active));
+      other.tabIndex = active ? 0 : -1;
+    });
+    ["schedule", "budget", "checklist"].forEach((name) => {
+      document.getElementById("panel-" + name).hidden = tab.id !== "tab-" + name;
+    });
+  }
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => activateTab(tab));
+    tab.addEventListener("keydown", (e) => {
+      let next = -1;
+      if (e.key === "ArrowRight") next = (index + 1) % tabs.length;
+      else if (e.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = tabs.length - 1;
+      if (next !== -1) {
+        e.preventDefault();
+        activateTab(tabs[next]);
+        tabs[next].focus();
+      }
     });
   });
 
