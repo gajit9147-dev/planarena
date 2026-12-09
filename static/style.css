@@ -320,6 +320,11 @@ input[aria-invalid="true"] { border-color: var(--danger); }
   .msg { animation: none; }
 }
 
+@media (max-width: 640px) {
+  .field-row { flex-direction: column; }
+  .cta { align-self: stretch; }
+}
+
 @media print {
   .site-header, .arena, .actions, .site-footer, .tabs { display: none; }
   body { background: #fff; color: #000; }

@@ -17,7 +17,10 @@ Built for **PromptWars x Syntax Squad** (9 Dec 2026).
 
 ## Live demo
 
-_Live link goes here after deploy._
+**https://planarena.onrender.com**
+
+(Free tier: the first load after ~15 idle minutes can take up to a minute
+while the service wakes up.)
 
 ## Tech stack
 
