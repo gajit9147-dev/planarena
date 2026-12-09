@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="PlanArena - three AI agents debate until your event plan survives. Schedule, budget split and checklist for any Indian event.">
+  <title>PlanArena - Event Manager AI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">&#9873;</span>
+      <span class="brand-name">PlanArena</span>
+      <span class="brand-tag" data-i18n="tagline">Event Manager AI</span>
+    </div>
+    <div class="lang-toggle" role="group" aria-label="Language">
+      <button type="button" id="lang-en" class="lang-btn active" aria-pressed="true">EN</button>
+      <button type="button" id="lang-hi" class="lang-btn" aria-pressed="false">&#2361;&#2367;&#2306;&#2342;&#2368;</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Landing / input -->
+    <section class="hero" id="hero">
+      <h1 data-i18n="headline">Three AI agents argue until your event plan survives.</h1>
+      <p class="sub" data-i18n="subhead">
+        Mastermind assigns, Workhorse builds, Devil's Advocate attacks the plan and sends it back.
+        You get the schedule, budget split and checklist that made it out alive.
+      </p>
+
+      <form id="event-form" novalidate>
+        <div class="field">
+          <label for="event-type" data-i18n="eventType">Event type</label>
+          <input type="text" id="event-type" name="event_type" maxlength="60"
+                 autocomplete="off" required
+                 data-i18n-ph="eventTypePh" placeholder="e.g. College cultural fest">
+          <div class="chips" role="group" aria-label="Presets">
+            <button type="button" class="chip" data-preset="Shaadi" data-i18n="presetShaadi">Shaadi</button>
+            <button type="button" class="chip" data-preset="College Fest" data-i18n="presetFest">College Fest</button>
+            <button type="button" class="chip" data-preset="Birthday Party" data-i18n="presetBirthday">Birthday</button>
+            <button type="button" class="chip" data-preset="Corporate Mixer" data-i18n="presetCorporate">Corporate</button>
+          </div>
+          <p class="field-error" id="err-event_type" role="alert" hidden></p>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="event-date" data-i18n="date">Date</label>
+            <input type="date" id="event-date" name="event_date" required>
+            <p class="field-error" id="err-event_date" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="budget" data-i18n="budget">Budget (&#8377;)</label>
+            <input type="number" id="budget" name="budget" min="1000" max="100000000"
+                   step="500" inputmode="numeric" required placeholder="150000">
+            <p class="field-error" id="err-budget" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="guests" data-i18n="guests">Guests</label>
+            <input type="number" id="guests" name="guests" min="5" max="100000"
+                   inputmode="numeric" required placeholder="300">
+            <p class="field-error" id="err-guests" role="alert" hidden></p>
+          </div>
+        </div>
+
+        <button type="submit" class="cta" id="submit-btn" data-i18n="submit">Let the agents debate</button>
+      </form>
+    </section>
+
+    <!-- Debate arena -->
+    <section class="arena" id="arena" hidden aria-labelledby="arena-title">
+      <h2 id="arena-title" data-i18n="arenaTitle">The Arena</h2>
+      <div class="agents">
+        <article class="agent-card mastermind">
+          <h3>Mastermind</h3>
+          <p data-i18n="agentM">Breaks the event down and assigns every task.</p>
+        </article>
+        <article class="agent-card workhorse">
+          <h3>Workhorse</h3>
+          <p data-i18n="agentW">Builds the schedule, budget split and checklist.</p>
+        </article>
+        <article class="agent-card advocate">
+          <h3>Devil's Advocate</h3>
+          <p data-i18n="agentD">Attacks the plan and sends weak work back.</p>
+        </article>
+      </div>
+      <div class="debate-feed" id="debate-feed" aria-live="polite"></div>
+      <p class="mode-banner" id="mode-banner" hidden data-i18n="offlineBanner">
+        Live AI is unreachable right now; showing the built-in reference planner.
+      </p>
+    </section>
+
+    <!-- Final plan -->
+    <section class="results" id="results" hidden aria-labelledby="results-title">
+      <h2 id="results-title" data-i18n="resultsTitle">The plan that survived</h2>
+      <p class="plan-summary" id="plan-summary"></p>
+
+      <div class="tabs" role="tablist" aria-label="Plan sections">
+        <button type="button" class="tab active" role="tab" aria-selected="true" aria-controls="panel-schedule" id="tab-schedule" data-i18n="tabSchedule">Schedule</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-budget" id="tab-budget" data-i18n="tabBudget">Budget</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-checklist" id="tab-checklist" data-i18n="tabChecklist">Checklist</button>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panel-schedule" aria-labelledby="tab-schedule">
+        <ol class="timeline" id="schedule-list"></ol>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panel-budget" aria-labelledby="tab-budget" hidden>
+        <div class="budget-wrap">
+          <div class="donut" id="budget-donut" role="img" aria-label="Budget split chart"></div>
+          <table class="budget-table">
+            <caption class="sr-only" data-i18n="budgetCaption">Budget split by category</caption>
+            <thead>
+              <tr>
+                <th scope="col" data-i18n="thCategory">Category</th>
+                <th scope="col" data-i18n="thAmount">Amount</th>
+                <th scope="col" data-i18n="thWhy">Why</th>
+              </tr>
+            </thead>
+            <tbody id="budget-body"></tbody>
+            <tfoot>
+              <tr><th scope="row" data-i18n="thTotal">Total</th><td id="budget-total"></td><td></td></tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panel-checklist" aria-labelledby="tab-checklist" hidden>
+        <ul class="checklist" id="checklist"></ul>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="secondary" id="copy-plan" data-i18n="copyPlan">Copy plan as text</button>
+        <button type="button" class="secondary" id="download-plan" data-i18n="downloadPlan">Download .md</button>
+        <button type="button" class="secondary" id="new-plan" data-i18n="newPlan">Plan another event</button>
+      </div>
+      <p class="copy-note" id="copy-note" role="status" hidden></p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p data-i18n="footer">Built for PromptWars x Syntax Squad. Mastermind, Workhorse and Devil's Advocate are AI agents; always sanity-check the final plan yourself.</p>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>
